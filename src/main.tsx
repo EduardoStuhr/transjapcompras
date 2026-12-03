@@ -30,17 +30,18 @@ function Login() {
   async function login(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
+    const loginName = String(data.get("login")).trim().toLowerCase();
     wait(true);
     fail("");
     try {
       const { error } = await db.auth.signInWithPassword({
-        email: String(data.get("email")).trim(),
+        email: loginName.includes("@") ? loginName : loginName + "@transjap.invalid",
         password: String(data.get("password")),
       });
       if (error)
         fail(
           error.status === 400
-            ? "E-mail ou senha incorretos."
+            ? "Usuário ou senha incorretos."
             : "Falha ao entrar. Verifique sua conexão.",
         );
     } catch {
@@ -58,8 +59,8 @@ function Login() {
       <form className="sheet fields" onSubmit={login}>
         <h1>Entrar</h1>
         <label>
-          E-mail
-          <input name="email" type="email" autoComplete="username" required />
+          Usuário ou e-mail
+          <input name="login" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
         </label>
         <label>
           Senha
