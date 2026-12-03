@@ -1,7 +1,7 @@
 import { chromium, test, expect } from "@playwright/test";
 const uid = "00000000-0000-4000-a000-000000000001";
-async function fixture(page) {
-  let requests = [],
+async function fixture(page, initialRequests = []) {
+  let requests = initialRequests,
     uploads = 0;
   const profile = { id: uid, name: "Supervisora de teste", role: "supervisor" };
   await page.addInitScript(
@@ -273,6 +273,25 @@ test("explica quando o app ainda não pode receber avisos", async ({ page }) => 
   await page.getByRole("button", { name: "Notificações", exact: true }).click();
   await page.getByRole("button", { name: "Ativar notificações" }).click();
   await expect(page.getByRole("alert")).toContainText("O app ainda não está pronto para receber avisos");
+});
+
+test("abre a requisição a partir do push de SC sem marcar avisos da central", async ({ page }) => {
+  const requestId = "00000000-0000-4000-a000-000000000003";
+  await fixture(page, [{
+    id: requestId, supervisor: uid, number: 12, status: "sap", origin: "regular",
+    supplier: "FORNECEDOR DA SC", sc: "00471", amount: 250, created_at: new Date().toISOString(),
+    request_items: { description: "Reparo" },
+  }]);
+  const readNotices = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/rpc/read_notice")) readNotices.push(request.postDataJSON().notice_id);
+  });
+  await page.goto("/#request=" + requestId + "&notice=-17");
+  await expect(page.getByRole("heading", { name: "FORNECEDOR DA SC" })).toBeVisible();
+  await expect(page.getByText("00471", { exact: true })).toBeVisible();
+  expect(readNotices).toEqual([]);
+  await page.evaluate((id) => { location.hash = "#request=" + id + "&notice=22"; }, requestId);
+  await expect.poll(() => readNotices).toEqual(["22"]);
 });
 
 test("PWA registra o service worker e mantém somente o aplicativo no cache", async ({

@@ -186,10 +186,12 @@ function Workspace({ uid }: { uid: string }) {
     });
     const onConnection = () => { setOnline(navigator.onLine); sync(); };
     const deepLink = () => {
-      const match = /^#request=([a-f0-9-]{36})(?:&notice=(\d+))?$/i.exec(location.hash);
+      const match = /^#request=([a-f0-9-]{36})(?:&notice=(-?\d+))?$/i.exec(location.hash);
       if (match) {
         select(match[1]); go("detail"); received(false); sync();
-        if (match[2]) void db.rpc("read_notice", { notice_id: match[2] }).then(() => sync());
+        if (match[2] && !match[2].startsWith("-")) {
+          void db.rpc("read_notice", { notice_id: match[2] }).then(() => sync());
+        }
       }
     };
     deepLink();
