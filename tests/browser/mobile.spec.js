@@ -1,0 +1,189 @@
+import { test, expect } from "@playwright/test";
+const uid = "00000000-0000-4000-a000-000000000001";
+async function fixture(page) {
+  let requests = [],
+    uploads = 0;
+  const profile = { id: uid, name: "Supervisora de teste", role: "supervisor" };
+  await page.addInitScript(
+    ({ uid }) => {
+      const user = {
+        id: uid,
+        aud: "authenticated",
+        role: "authenticated",
+        email: "teste@example.invalid",
+        app_metadata: {},
+        user_metadata: {},
+        created_at: new Date().toISOString(),
+      };
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      const enc = (x) =>
+        btoa(JSON.stringify(x))
+          .replaceAll("=", "")
+          .replaceAll("+", "-")
+          .replaceAll("/", "_");
+      const jwt =
+        enc({ alg: "HS256", typ: "JWT" }) +
+        "." +
+        enc({ sub: uid, exp }) +
+        ".c2ln";
+      localStorage.setItem(
+        "sb-127-auth-token",
+        JSON.stringify({
+          access_token: jwt,
+          refresh_token: "test",
+          expires_in: 3600,
+          expires_at: exp,
+          token_type: "bearer",
+          user,
+        }),
+      );
+    },
+    { uid },
+  );
+  await page.route("http://127.0.0.1:54321/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    let json = [];
+    if (path.endsWith("/profiles")) json = [profile];
+    if (path.endsWith("/purchase_requests")) json = requests;
+    if (path.endsWith("/fiscal_documents")) json = null;
+    if (path.startsWith("/storage/v1/object/")) {
+      uploads++;
+      json = { Key: path };
+    }
+    if (path.endsWith("/rpc/submit_request")) {
+      const { r, data, files } = req.postDataJSON();
+      if (files.length !== uploads)
+        throw new Error("Quantidade de anexos divergente");
+      requests = [
+        {
+          ...data,
+          id: r,
+          supervisor: uid,
+          version: 1,
+          number: 12,
+          created_at: new Date().toISOString(),
+          origin: "regular",
+          status: "recebida",
+          request_items: { description: data.description },
+        },
+      ];
+      json = r;
+    }
+    await route.fulfill({
+      json,
+      headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "*",
+      },
+    });
+  });
+}
+for (const width of [320, 375, 390, 430, 768, 1280])
+  test("navegação e formulário a " + width + " px", async ({ page }) => {
+    await fixture(page);
+    await page.setViewportSize({ width, height: 840 });
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Minhas requisições" }),
+    ).toBeVisible();
+    await page.getByRole("navigation").getByText("Nova requisição").click();
+    await expect(page.getByLabel("Fornecedor", { exact: true })).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await expect(page.getByRole("navigation").getByRole("button")).toHaveCount(
+      3,
+    );
+  });
+test("rascunho com imagem e PDF sobrevive à recarga e falha de conexão, reenvio confirmado pelo servidor", async ({
+  page,
+  context,
+}) => {
+  await fixture(page);
+  await page.setViewportSize({ width: 375, height: 810 });
+  await page.goto("/");
+  const openForm = () =>
+    page.getByRole("navigation").getByText("Nova requisição").click();
+  await openForm();
+  await page.getByLabel("Fornecedor", { exact: true }).fill("Oficina teste");
+  await page.getByLabel("Material ou serviço").fill("Reparo");
+  await page.getByLabel("Valor total").fill("250");
+  await page.getByLabel("Equipamento, veículo").fill("Oficina");
+  await page.getByLabel("Justificativa resumida").fill("Reparo preventivo");
+  const pdf = {
+    name: "proposta.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+  };
+  await page.getByLabel("Selecionar Evidência").setInputFiles([pdf]);
+  await expect(
+    page.getByRole("button", { name: "proposta.pdf", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Fotografar documento")
+    .setInputFiles(
+      new URL("../../public/icon-192.png", import.meta.url).pathname,
+    );
+  await expect(
+    page.getByRole("button", { name: "icon-192.png", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "icon-192.png", exact: true }).click();
+  await expect(page.getByRole("img", { name: "icon-192.png" })).toBeVisible();
+  await page.getByRole("button", { name: "Fechar visualização" }).click();
+  await page.reload();
+  await openForm();
+  await expect(page.getByLabel("Fornecedor", { exact: true })).toHaveValue(
+    "Oficina teste",
+  );
+  await expect(
+    page.getByRole("button", { name: "proposta.pdf", exact: true }),
+  ).toBeVisible();
+  await context.setOffline(true);
+  await page.getByText("Enviar requisição", { exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Sem conexão");
+  await context.setOffline(false);
+  await page.getByText("Enviar requisição", { exact: true }).click();
+  await expect(page.getByText("REQ-000012", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Aguarde a liberação do pedido/)).toBeVisible();
+});
+test("PWA registra o service worker e mantém somente o aplicativo no cache", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect
+    .poll(() =>
+      page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+    )
+    .toBe(true);
+  const data = await page.evaluate(async () => {
+    const manifest = await (await fetch("/manifest.webmanifest")).json();
+    const urls = await Promise.all(
+      (await caches.keys()).map(async (k) =>
+        (await (await caches.open(k)).keys()).map(
+          (req) => new URL(req.url).pathname,
+        ),
+      ),
+    );
+    return { manifest, urls: urls.flat() };
+  });
+  expect(data.manifest.display).toBe("standalone");
+  expect(data.manifest.icons).toHaveLength(2);
+  expect(
+    data.urls.every(
+      (p) =>
+        p === "/" ||
+        p === "/index.html" ||
+        p.startsWith("/assets/") ||
+        p.startsWith("/icon-") ||
+        p === "/manifest.webmanifest",
+    ),
+  ).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+});
