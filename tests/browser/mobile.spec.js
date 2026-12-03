@@ -113,7 +113,7 @@ test("rascunho com imagem e PDF sobrevive à recarga e falha de conexão, reenvi
   await page.getByLabel("Fornecedor", { exact: true }).fill("Oficina teste");
   await page.getByLabel("Material ou serviço").fill("Reparo");
   await page.getByLabel("Valor unitário").fill("250");
-  await page.getByLabel("Equipamento, veículo").fill("Oficina");
+  await page.getByLabel("Frotas, obras ou centros de custo").fill("Oficina");
   await page.getByLabel("Justificativa resumida").fill("Reparo preventivo");
   const pdf = {
     name: "proposta.pdf",
@@ -186,6 +186,35 @@ test.describe("seleção de fornecedor no celular", () => {
     await suggestion.tap();
     await expect(supplier).toHaveValue("SOPESA COMERCIO DE PEÇAS");
     await expect(suggestion).toBeHidden();
+  });
+});
+test.describe("seleção de frota", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("busca pelo número ou modelo e registra a frota selecionada", async ({ page }) => {
+    await fixture(page);
+    await page.goto("/");
+    await page.getByRole("navigation").getByText("Nova requisição").click();
+    await page.getByLabel("Fornecedor", { exact: true }).fill("Oficina teste");
+    await page.getByLabel("Material ou serviço").fill("Reparo");
+    await page.getByLabel("Valor unitário").fill("250");
+    await page.getByLabel("Justificativa resumida").fill("Reparo preventivo");
+
+    const fleet = page.getByLabel("Frotas, obras ou centros de custo");
+    const options = page.getByRole("list", { name: "Sugestões de frotas" });
+    const hamm274 = "274 - Rolo Compactador Hamm";
+    await fleet.fill("274");
+    await expect(options.getByRole("button")).toHaveText([hamm274]);
+    await fleet.fill("muller");
+    await expect(options.getByRole("button")).toHaveText(["246 - Rolo Compactador Müller - TI 18"]);
+    await fleet.fill("hamm");
+    await expect(options.getByRole("button")).toHaveText(["250 - Rolo Compactador Hamm", hamm274]);
+    await options.getByRole("button", { name: hamm274 }).tap();
+    await expect(fleet).toHaveValue(hamm274);
+    await expect(options).toBeHidden();
+
+    await page.getByRole("button", { name: "Enviar requisição" }).click();
+    await expect(page.getByText(hamm274, { exact: true })).toBeVisible();
   });
 });
 test("PWA registra o service worker e mantém somente o aplicativo no cache", async ({

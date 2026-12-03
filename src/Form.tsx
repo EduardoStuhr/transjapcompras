@@ -13,6 +13,7 @@ import {
   type PurchaseItem,
   type RequestRow,
 } from "./data";
+import { fleetOptions } from "./fleet";
 
 type Values = Record<string, string>;
 interface Draft {
@@ -22,8 +23,85 @@ interface Draft {
   items?: PurchaseItem[];
 }
 const blankItem: PurchaseItem = { description: "", quantity: "1", unit_price: "" };
-const supplierKey = (name: string) =>
-  name.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toUpperCase();
+const searchKey = (value: string) =>
+  value.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toUpperCase();
+
+function SuggestionField({
+  name,
+  label,
+  suggestionsLabel,
+  value,
+  onChange,
+  options,
+  matches,
+  limit,
+}: {
+  name: string;
+  label: string;
+  suggestionsLabel: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+  matches: (option: string, query: string) => boolean;
+  limit?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !field.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", closeOutside, true);
+    return () => document.removeEventListener("pointerdown", closeOutside, true);
+  }, [open]);
+
+  const query = searchKey(value);
+  const suggestions = open && query
+    ? options.filter((option) => option !== value && matches(searchKey(option), query)).slice(0, limit)
+    : [];
+
+  return (
+    <div ref={field}
+      onBlur={(event) => {
+        // A tap on Safari may blur the input without focusing the suggestion.
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          setOpen(false);
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setOpen(false);
+      }}
+    >
+      <label>
+        {label}
+        <input name={name} value={value} autoComplete="off" required
+          onFocus={() => setOpen(true)}
+          onChange={(event) => {
+            onChange(event.target.value);
+            setOpen(true);
+          }}
+        />
+      </label>
+      {suggestions.length > 0 && (
+        <ul className="suggestion-options" aria-label={suggestionsLabel}>
+          {suggestions.map((option) => (
+            <li key={option}>
+              <button type="button" onClick={() => {
+                onChange(option);
+                setOpen(false);
+              }}>
+                {option}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 export function Files({
   files,
   onChange,
@@ -151,18 +229,6 @@ export function RequestForm({
     [busy, setBusy] = useState(false),
     [preparing, setPreparing] = useState(false);
   const [suppliers, setSuppliers] = useState<string[]>([]);
-  const [supplierOpen, setSupplierOpen] = useState(false);
-  const supplierField = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!supplierOpen) return;
-    function closeOutside(event: PointerEvent) {
-      if (event.target instanceof Node && !supplierField.current?.contains(event.target)) {
-        setSupplierOpen(false);
-      }
-    }
-    document.addEventListener("pointerdown", closeOutside, true);
-    return () => document.removeEventListener("pointerdown", closeOutside, true);
-  }, [supplierOpen]);
   const latest = useRef<Draft | null>(null),
     sending = useRef(false);
   const writes = useRef(Promise.resolve());
@@ -231,12 +297,8 @@ export function RequestForm({
   const items = d.items ?? [legacyItem];
   const total = items.reduce((sum, item) => sum + itemCents(item), 0);
   const supplier = d.fields.supplier ?? "";
-  const prefix = supplierKey(supplier);
-  const suggestions = supplierOpen && prefix
-    ? suppliers.filter((name) => supplierKey(name).startsWith(prefix) && name !== supplier).slice(0, 8)
-    : [];
-  function setSupplier(name: string) {
-    change({ fields: { ...latest.current!.fields, supplier: name.toLocaleUpperCase("pt-BR") } });
+  function changeField(name: string, value: string) {
+    change({ fields: { ...latest.current!.fields, [name]: value } });
   }
   function changeItem(index: number, name: keyof PurchaseItem, value: string) {
     change({ items: items.map((item, i) => i === index ? { ...item, [name]: value } : item) });
@@ -248,10 +310,7 @@ export function RequestForm({
       value: d.fields[name] ?? "",
       onChange: (
         e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-      ) =>
-        change({
-          fields: { ...latest.current!.fields, [name]: e.target.value },
-        }),
+      ) => changeField(name, e.target.value),
     };
     return (
       <label>
@@ -348,38 +407,16 @@ export function RequestForm({
               )}
             </>
           )}
-          <div className="supplier-field" ref={supplierField} onBlur={(event) => {
-            // A tap on Safari may blur the input without focusing the suggestion.
-            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-              setSupplierOpen(false);
-            }
-          }}>
-            <label>
-              Fornecedor
-              <input name="supplier" value={supplier} autoComplete="off" required
-                onFocus={() => setSupplierOpen(true)}
-                onKeyDown={(event) => { if (event.key === "Escape") setSupplierOpen(false); }}
-                onChange={(event) => { setSupplier(event.target.value); setSupplierOpen(true); }}
-              />
-            </label>
-            {suggestions.length > 0 && (
-              <ul className="supplier-options" aria-label="Sugestões de fornecedores">
-                {suggestions.map((name) => (
-                  <li key={name}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSupplier(name);
-                        setSupplierOpen(false);
-                      }}
-                    >
-                      {name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <SuggestionField
+            name="supplier"
+            label="Fornecedor"
+            suggestionsLabel="Sugestões de fornecedores"
+            value={supplier}
+            onChange={(name) => changeField("supplier", name.toLocaleUpperCase("pt-BR"))}
+            options={suppliers}
+            matches={(option, query) => option.startsWith(query)}
+            limit={8}
+          />
           <section className="purchase-items" aria-labelledby="purchase-items-title">
             <h2 id="purchase-items-title">Peças e serviços</h2>
             {items.map((item, index) => (
@@ -415,10 +452,15 @@ export function RequestForm({
               <strong>Valor total {money(total / 100)}</strong>
             </div>
           </section>
-          {field(
-            "cost_center",
-            "Equipamento, veículo, obra ou centro de custo",
-          )}
+          <SuggestionField
+            name="cost_center"
+            label="Frotas, obras ou centros de custo"
+            suggestionsLabel="Sugestões de frotas"
+            value={d.fields.cost_center ?? ""}
+            onChange={(value) => changeField("cost_center", value)}
+            options={fleetOptions}
+            matches={(option, query) => option.includes(query)}
+          />
           <label>
             Prioridade
             <select

@@ -525,26 +525,26 @@ nav button {
   }
 }
 
-.supplier-options,
+.suggestion-options,
 .request-item-list {
   list-style: none;
   padding: 0;
   margin: 0.4rem 0 0;
 }
-.supplier-options {
+.suggestion-options {
   max-height: 13.75rem;
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.supplier-options button {
+.suggestion-options button {
   width: 100%;
   border: 0;
   border-radius: 0;
   text-align: left;
   justify-content: start;
 }
-.supplier-options button:focus-visible {
+.suggestion-options button:focus-visible {
   outline-offset: -3px;
 }
 .purchase-items {
