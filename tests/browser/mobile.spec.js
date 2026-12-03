@@ -217,6 +217,64 @@ test.describe("seleção de frota", () => {
     await expect(page.getByText(hamm274, { exact: true })).toBeVisible();
   });
 });
+test("orienta a instalação quando o site está aberto em uma aba no iPhone", async ({ page }) => {
+  await fixture(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", { value: "iPhone" });
+    Object.defineProperty(navigator, "standalone", { value: false });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Notificações", exact: true }).click();
+  await expect(page.getByText(/Adicionar à Tela de Início/)).toBeVisible();
+});
+
+test("pede permissão no toque e confirma a inscrição do aparelho", async ({ page }) => {
+  await fixture(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "default" });
+    Notification.requestPermission = async () => {
+      if (!navigator.userActivation.isActive) throw new Error("Permissão solicitada fora do toque");
+      return "granted";
+    };
+    PushManager.prototype.getSubscription = async () => ({
+      endpoint: "https://fcm.googleapis.com/teste",
+    });
+  });
+  await page.route("**/rest/v1/push_devices?**", (route) => route.fulfill({
+    json: [{ id: uid }],
+    headers: { "access-control-allow-origin": "*" },
+  }));
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.getByRole("button", { name: "Notificações", exact: true }).click();
+  await page.getByRole("button", { name: "Ativar notificações" }).click();
+  await expect(page.getByRole("status")).toHaveText("Notificações ativadas neste dispositivo.");
+});
+
+test("explica permissão bloqueada sem pedir de novo", async ({ page }) => {
+  await fixture(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "denied" });
+    Notification.requestPermission = () => { throw new Error("Pedido repetido"); };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Notificações", exact: true }).click();
+  await page.getByRole("button", { name: "Ativar notificações" }).click();
+  await expect(page.getByRole("alert")).toContainText("Notificações bloqueadas neste aparelho");
+});
+
+test("explica quando o app ainda não pode receber avisos", async ({ page }) => {
+  await fixture(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    navigator.serviceWorker.getRegistration = async () => undefined;
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Notificações", exact: true }).click();
+  await page.getByRole("button", { name: "Ativar notificações" }).click();
+  await expect(page.getByRole("alert")).toContainText("O app ainda não está pronto para receber avisos");
+});
+
 test("PWA registra o service worker e mantém somente o aplicativo no cache", async ({
   page,
   context,
