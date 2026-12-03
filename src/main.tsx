@@ -173,9 +173,14 @@ function Workspace({ uid }: { uid: string }) {
       channel.on("postgres_changes", { event: "INSERT", schema: "public", table }, sync);
       channel.on("postgres_changes", { event: "UPDATE", schema: "public", table }, sync);
     }
+    channel.on("system", {}, event => {
+      if (!active || event.extension !== "postgres_changes") return;
+      setLive(event.status === "ok");
+      if (event.status === "ok") sync();
+    });
     channel.subscribe(status => {
       if (!active) return;
-      setLive(status === "SUBSCRIBED");
+      if (status !== "SUBSCRIBED") setLive(false);
       if (status === "SUBSCRIBED") sync();
     });
     const onConnection = () => { setOnline(navigator.onLine); sync(); };

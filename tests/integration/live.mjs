@@ -25,10 +25,21 @@ async function listen(client) {
   const channel = client.channel("test-" + crypto.randomUUID()).on("postgres_changes",
     {event:"*",schema:"public",table:"purchase_requests",filter:"id=eq." + request},
     event => events.push(event.new.status));
-  await new Promise((resolve,reject) => channel.subscribe((state,error) => {
-    if(state==="SUBSCRIBED") resolve();
-    if(state==="CHANNEL_ERROR" || state==="TIMED_OUT") reject(error ?? Error(state));
-  }));
+  const {data:{session}} = await client.auth.getSession();
+  await client.realtime.setAuth(session.access_token);
+  await new Promise((resolve,reject) => {
+    const timer = setTimeout(()=>reject(Error("Postgres subscription timed out")),45000);
+    channel.on("system",{},event=>{
+      if (event.extension !== "postgres_changes") return;
+      console.log("Postgres subscription:",event.status,event.message);
+      clearTimeout(timer);
+      if(event.status==="ok") resolve(); else reject(Error(event.message));
+    }).subscribe((state,error)=>{
+      if(state==="CHANNEL_ERROR" || state==="TIMED_OUT") {
+        clearTimeout(timer); reject(error ?? Error(state));
+      }
+    });
+  });
   return async status => {
     const deadline = Date.now()+10000;
     while (!events.includes(status) && Date.now()<deadline) await new Promise(r=>setTimeout(r,100));

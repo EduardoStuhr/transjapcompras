@@ -17,7 +17,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx --no-install playwright install --with-deps chromium
-      - run: npm run test:browser
+      - run: xvfb-run -a npm run test:browser
   realtime:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -31,7 +31,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.79.0
-      - run: supabase start -x studio,imgproxy,logflare,vector,supavisor,edge-runtime
+      - run: supabase start -x studio,imgproxy,logflare,vector,supavisor,edge-runtime > /dev/null
       - name: Sincronizar duas sessões no Supabase local
         run: |
           set -a

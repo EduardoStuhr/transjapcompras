@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { chromium, test, expect } from "@playwright/test";
 const uid = "00000000-0000-4000-a000-000000000001";
 async function fixture(page) {
   let requests = [],
@@ -206,8 +206,11 @@ test("PWA registra o service worker e mantém somente o aplicativo no cache", as
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
 });
 
-test("service worker recebe push com a janela aberta, em segundo plano e fechada", async ({ page, context }) => {
-  await context.grantPermissions(["notifications"]);
+test("service worker recebe push com a janela aberta, em segundo plano e fechada", async () => {
+  const context = await chromium.launchPersistentContext("", { channel: "chromium", headless: false, baseURL:"http://127.0.0.1:4173" });
+  try {
+  await context.grantPermissions(["notifications"], {origin:"http://127.0.0.1:4173"});
+  const page = await context.newPage();
   await page.goto("/");
   await page.evaluate(() => navigator.serviceWorker.ready);
   const worker = context.serviceWorkers()[0];
@@ -241,4 +244,5 @@ test("service worker recebe push com a janela aberta, em segundo plano e fechada
     expect(displayed.body).toBe(state);
     expect(displayed.data.request).toBe(uid);
   }
+  } finally { await context.close(); }
 });
