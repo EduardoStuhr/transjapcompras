@@ -579,3 +579,5 @@ nav button {
   overflow-wrap: anywhere;
   flex: 1 1 10rem;
 }
+
+.sync-status { display: block; text-align: right; color: var(--quiet); margin-bottom: .5rem; }

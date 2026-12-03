@@ -100,7 +100,7 @@ export function Detail({
     return () => {
       active = false;
     };
-  }, [r.id, r.version]);
+  }, [r]);
   async function run(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;

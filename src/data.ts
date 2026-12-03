@@ -99,6 +99,7 @@ export interface HistoryEntry {
   created_at: string;
 }
 export interface Notice {
+  read_at: string | null;
   id: number;
   request_id: string;
   message: string;

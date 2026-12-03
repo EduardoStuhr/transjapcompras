@@ -58,7 +58,7 @@ async function start() {
 before(async () => {
   pg = await PGlite.create();
   await pg.exec(`
-  create schema auth; create schema storage; create role anon; create role authenticated;
+  create schema auth; create schema storage; create role anon; create role authenticated; create role service_role;
   create table auth.users(id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
   create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
@@ -188,7 +188,7 @@ test("correção, controle de versão, recusa e comunicação", async () => {
   assert.equal(
     (await run("select * from notifications where request_id=$1", [r])).rows
       .length,
-    2,
+    4,
   );
 });
 test("aprovação no SAP exige PC e liberação explícita, divergência fiscal preserva valor autorizado", async () => {

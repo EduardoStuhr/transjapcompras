@@ -18,3 +18,23 @@ jobs:
       - run: npm test
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:browser
+  realtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.79.0
+      - run: supabase start -x studio,imgproxy,logflare,vector,supavisor,edge-runtime
+      - name: Sincronizar duas sessões no Supabase local
+        run: |
+          set -a
+          source <(supabase status -o env)
+          set +a
+          node tests/integration/live.mjs

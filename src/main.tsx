@@ -24,6 +24,7 @@ import { Detail } from "./Detail";
 import { Dashboard } from "./Dashboard";
 import companyLogo from "./transjap.webp";
 import "./style.css";
+import { enablePush, disconnectPush } from "./push";
 
 function Brand() {
   return (
@@ -31,8 +32,8 @@ function Brand() {
       <img
         src={companyLogo}
         alt="Transjap Terraplenagem e Construções"
-        width={731}
-        height={206}
+        width={732}
+        height={211}
       />
       <small>Compras</small>
     </div>
@@ -119,13 +120,16 @@ function Workspace({ uid }: { uid: string }) {
   const [error, fail] = useState(""),
     [loading, wait] = useState(true),
     [online, setOnline] = useState(navigator.onLine);
+  const [live, setLive] = useState(false);
+  const [pushStatus, setPushStatus] = useState("");
+  const [unread, setUnread] = useState(0);
   const seq = useRef(0),
     user = people.find((p) => p.id === uid),
     row = rows.find((r) => r.id === selected);
   const refresh = useCallback(async () => {
     const token = ++seq.current;
     try {
-      const [p, requests, n] = await Promise.all([
+      const [p, requests, n, unseen] = await Promise.all([
         db.from("profiles").select("*").order("name"),
         loadRequests(),
         db
@@ -133,6 +137,7 @@ function Workspace({ uid }: { uid: string }) {
           .select("*")
           .order("id", { ascending: false })
           .limit(50),
+        db.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
       ]);
       if (token !== seq.current) return;
       if (p.error || n.error) throw p.error || n.error;
@@ -144,6 +149,7 @@ function Workspace({ uid }: { uid: string }) {
       } catch {
         /* Armazenamento indisponível. */
       }
+      setUnread(unseen.count ?? 0);
       setPeople(p.data);
       setRows(requests);
       setNotices(n.data ?? []);
@@ -155,24 +161,56 @@ function Workspace({ uid }: { uid: string }) {
     }
   }, [uid]);
   useEffect(() => {
+    let active = true;
+    let debounce: ReturnType<typeof setTimeout>;
+    const sync = () => {
+      if (document.hidden || !navigator.onLine) return;
+      clearTimeout(debounce);
+      debounce = setTimeout(() => { if (active) void refresh(); }, 120);
+    };
+    const channel = db.channel("workspace-" + uid);
+    for (const table of ["purchase_requests", "pending_orders", "request_history", "request_attachments", "notifications", "fiscal_documents"]) {
+      channel.on("postgres_changes", { event: "INSERT", schema: "public", table }, sync);
+      channel.on("postgres_changes", { event: "UPDATE", schema: "public", table }, sync);
+    }
+    channel.subscribe(status => {
+      if (!active) return;
+      setLive(status === "SUBSCRIBED");
+      if (status === "SUBSCRIBED") sync();
+    });
+    const onConnection = () => { setOnline(navigator.onLine); sync(); };
+    const deepLink = () => {
+      const match = /^#request=([a-f0-9-]{36})(?:&notice=(\d+))?$/i.exec(location.hash);
+      if (match) {
+        select(match[1]); go("detail"); received(false); sync();
+        if (match[2]) void db.rpc("read_notice", { notice_id: match[2] }).then(() => sync());
+      }
+    };
+    deepLink();
     void refresh();
-    const interval = setInterval(() => {
-      if (navigator.onLine && !document.hidden) void refresh();
-    }, 60000);
-    const reconnect = () => {
-      setOnline(navigator.onLine);
-      if (navigator.onLine) void refresh();
-    };
-    window.addEventListener("online", reconnect);
-    window.addEventListener("offline", reconnect);
+    const interval = setInterval(sync, 30000);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("focus", sync);
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("hashchange", deepLink);
+    window.addEventListener("online", onConnection);
+    window.addEventListener("offline", onConnection);
     return () => {
+      active = false;
       seq.current++;
+      clearTimeout(debounce);
       clearInterval(interval);
-      window.removeEventListener("online", reconnect);
-      window.removeEventListener("offline", reconnect);
+      void db.removeChannel(channel);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("hashchange", deepLink);
+      window.removeEventListener("online", onConnection);
+      window.removeEventListener("offline", onConnection);
     };
-  }, [refresh]);
+  }, [refresh, uid]);
   function navigate(next: string) {
+    if (location.hash) history.replaceState(null, "", location.pathname);
     received(false);
     go(next);
     window.scrollTo(0, 0);
@@ -196,15 +234,15 @@ function Workspace({ uid }: { uid: string }) {
           <div className="account">
             <span>{user?.name}</span>
             <button
-              aria-label="Notificações"
+              aria-label={unread ? "Notificações, " + unread + " não lidas" : "Notificações"}
               onClick={() => navigate("notices")}
             >
-              <Bell />
+              <Bell />{unread > 0 && <sup>{unread}</sup>}
             </button>
             <button
               aria-label="Sair"
               onClick={() =>
-                db.auth.signOut({ scope: "local" }).then(({ error }) => {
+                disconnectPush().catch(() => {}).then(() => db.auth.signOut({ scope: "local" })).then(({ error }) => {
                   if (error) fail(message(error));
                 })
               }
@@ -215,6 +253,7 @@ function Workspace({ uid }: { uid: string }) {
         </div>
       </header>
       <main className="shell content">
+        <small className="sync-status">{online ? (live ? "Em tempo real" : "Sincronização periódica") : "Offline"}</small>
         {!online && (
           <p role="status" className="urgent">
             Sem conexão. Os rascunhos ficam salvos neste dispositivo.
@@ -280,14 +319,16 @@ function Workspace({ uid }: { uid: string }) {
             {page === "notices" && (
               <section className="sheet">
                 <h1>Notificações</h1>
+                <button onClick={() => enablePush().then(() => setPushStatus("Notificações ativadas neste dispositivo.")).catch(e => setPushStatus(message(e)))}>Ativar notificações</button>
+                {pushStatus && <p role="status">{pushStatus}</p>}
                 {!notices.length && <p>Nenhuma notificação.</p>}
                 {notices.map((n) => (
                   <button
                     className="notice"
                     key={n.id}
-                    onClick={() => open(n.request_id)}
+                    onClick={() => { open(n.request_id); void db.rpc("read_notice", { notice_id: n.id }).then(({ error }) => { if (error) fail(message(error)); else void refresh(); }); }}
                   >
-                    <b>{n.message}</b>
+                    <b>{!n.read_at && "● "}{n.message}</b>
                     <small>{timestamp(n.created_at)}</small>
                   </button>
                 ))}
@@ -344,8 +385,12 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  window.addEventListener(
-    "load",
-    () => void navigator.serviceWorker.register("/sw.js").catch(() => {}),
-  );
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", async () => {
+    const registration = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => null);
+    if (!registration) return;
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && navigator.onLine) void registration.update().catch(() => {});
+    });
+  });
+}

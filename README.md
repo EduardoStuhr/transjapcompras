@@ -58,3 +58,13 @@ Os testes SQL executam a migração em PostgreSQL via PGlite, com tabelas mínim
 Conecte o repositório a um projeto Cloudflare Pages. Use a raiz do projeto, o comando `npm run build`, o diretório de saída `dist` e Node.js 24. Configure as duas variáveis publicáveis do Supabase nos ambientes de prévia e produção. Direcione as prévias a um projeto Supabase de homologação independente. O registro do service worker exige HTTPS ou localhost.
 
 Selecione `main` como branch de produção e habilite prévias para branches de PR destinadas à homologação. O workflow do GitHub verifica a aplicação a cada PR. A publicação em produção depende da revisão e do merge pelo responsável.
+
+## Sincronização e notificações por dispositivo
+
+O sino abre a central e mostra a quantidade de avisos ainda não lidos. Em cada aparelho, entre na conta, abra o sino e escolha **Ativar notificações**. No iPhone, use o aplicativo adicionado à Tela de Início pelo Safari (iOS 16.4 ou superior). A entrega depende da permissão do sistema e do serviço push do navegador. A aprovação no SAP ainda exige o registro do PC e a liberação da compra.
+
+Os eventos Realtime disparam novas consultas sob RLS. A aplicação também consulta ao recuperar o foco, a conexão e a cada 30 segundos em primeiro plano. O Service Worker mantém o shell para uso offline. As requisições e os documentos fiscais são consultados no servidor.
+
+O ambiente hospedado usa a migração de notificações, a Edge Function `dispatch-push` e `supabase/setup/push.sql`. Em outro ambiente, gere um par VAPID P-256, grave as chaves base64url nas entradas de Vault indicadas no script, um token aleatório hexadecimal de 32 bytes e a URL HTTPS da função. Aplique o script no projeto correspondente. Preserve o mesmo par VAPID entre publicações. O cron verifica a fila a cada 15 segundos; a função autentica o despachante e processa um trabalho por aviso e dispositivo. Para diagnosticar, consulte os logs da função, o histórico do cron e a fila privada. Trabalhos com 10 tentativas ficam disponíveis para investigação.
+
+Para homologação física, habilite push em duas contas em aparelhos separados. Envie uma requisição, inicie a análise, aprove no SAP e, depois, registre o PC e libere a compra. Confira os avisos com o app aberto, em segundo plano e fechado; toque no aviso e confira a requisição correspondente. Compare o estado com a outra sessão e confira também o retorno após ficar offline.
