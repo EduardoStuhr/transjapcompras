@@ -167,6 +167,27 @@ test("seleciona fornecedor sugerido e calcula o total de duas peças", async ({ 
   await page.getByLabel("Valor unitário").nth(1).fill("1.20");
   await expect(page.getByText(/Valor total.*8,70/)).toBeVisible();
 });
+test.describe("seleção de fornecedor no celular", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("um toque preenche o nome completo mesmo quando o botão não recebe foco", async ({ page }) => {
+    await fixture(page);
+    await page.goto("/");
+    await page.getByRole("navigation").getByText("Nova requisição").click();
+    const supplier = page.getByLabel("Fornecedor", { exact: true });
+    await supplier.fill("sop");
+    const suggestion = page.getByRole("button", { name: "SOPESA COMERCIO DE PEÇAS" });
+    await suggestion.evaluate((button) => {
+      // Safari can leave relatedTarget null when the user touches a button.
+      button.parentElement.addEventListener("pointerdown", (event) => {
+        if (!event.defaultPrevented) document.activeElement.blur();
+      });
+    });
+    await suggestion.tap();
+    await expect(supplier).toHaveValue("SOPESA COMERCIO DE PEÇAS");
+    await expect(suggestion).toBeHidden();
+  });
+});
 test("PWA registra o service worker e mantém somente o aplicativo no cache", async ({
   page,
   context,

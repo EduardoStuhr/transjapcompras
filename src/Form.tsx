@@ -351,10 +351,19 @@ export function RequestForm({
             {suggestions.length > 0 && (
               <ul className="supplier-options" aria-label="Sugestões de fornecedores">
                 {suggestions.map((name) => (
-                  <li key={name}><button type="button" onClick={() => {
-                    setSupplier(name);
-                    setSupplierOpen(false);
-                  }}>{name}</button></li>
+                  <li key={name}>
+                    <button
+                      type="button"
+                      // Mobile Safari can blur the input before the button receives its click.
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        setSupplier(name);
+                        setSupplierOpen(false);
+                      }}
+                    >
+                      {name}
+                    </button>
+                  </li>
                 ))}
               </ul>
             )}
