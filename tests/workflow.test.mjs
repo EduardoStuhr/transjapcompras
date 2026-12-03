@@ -249,6 +249,80 @@ test("aprovação no SAP exige PC e liberação explícita, divergência fiscal 
     0,
   );
 });
+test("enfileira só SC e liberação para cada dispositivo do supervisor", async () => {
+  const keys = JSON.stringify({ auth: "a".repeat(22), p256dh: "b".repeat(87) });
+  const devices = ["https://fcm.googleapis.com/supervisor-b", "https://web.push.apple.com/supervisor-b"];
+  const adminDevice = "https://fcm.googleapis.com/administrativo-teste";
+  async function register(endpoint) {
+    await run("insert into public.push_devices(endpoint,keys) values($1,$2)", [endpoint, keys]);
+  }
+  const r = crypto.randomUUID(), refused = crypto.randomUUID(), cancelled = crypto.randomUUID();
+  await as(ADMIN);
+  await register(adminDevice);
+  await as(B);
+  for (const endpoint of devices) await register(endpoint);
+  for (const id of [r, refused, cancelled]) await submit(id, []);
+
+  await as(ADMIN);
+  await act(r, "analisar");
+  await act(r, "corrigir", { value: "Rever a quantidade" });
+  await as(B);
+  await submit(r, [], base, (await value(r)).version);
+  await as(ADMIN);
+  await act(r, "analisar");
+  const scVersion = (await value(r)).version;
+  await act(r, "sc", { value: "00471" }, scVersion);
+  await assert.rejects(act(r, "sc", { value: "00471" }, scVersion));
+  await assert.rejects(act(r, "sc", { value: "00471" }));
+  await act(r, "aprovar");
+  await act(r, "pc", { value: "00682" });
+  const releaseVersion = (await value(r)).version;
+  await act(r, "liberar", {}, releaseVersion);
+  await assert.rejects(act(r, "liberar", {}, releaseVersion));
+  await assert.rejects(act(r, "liberar"));
+  await act(r, "aguardar");
+  await act(r, "documentar", {
+    invoice: "14", issued: "2026-12-03", amount: "100",
+    boleto_received: false, sent_finance: false,
+  });
+  await act(r, "finalizar");
+  await act(refused, "analisar");
+  await act(refused, "sc", { value: "00472" });
+  await act(refused, "recusar", { value: "Verba indisponível" });
+  await act(cancelled, "cancelar", { value: "Compra cancelada" });
+
+  await pg.exec("set role service_role");
+  const jobs = (await run(
+    "select endpoint, request_id, message, notice < 0 as sc_only from public.claim_push() where request_id in ($1,$2,$3) order by message",
+    [r, refused, cancelled],
+  )).rows;
+  const supervisorPushes = [
+    { request_id: r, message: "Compra liberada · PC 00682", sc_only: false },
+    { request_id: r, message: "SC 00471 registrada no SAP · aguardando aprovação", sc_only: true },
+    { request_id: refused, message: "SC 00472 registrada no SAP · aguardando aprovação", sc_only: true },
+  ];
+  assert.deepEqual(jobs.filter(job => job.endpoint === adminDevice).map(job => job.request_id).sort(),
+    [r, r, refused, cancelled].sort());
+  assert.equal(jobs.length, 4 + devices.length * supervisorPushes.length);
+  for (const endpoint of devices) {
+    assert.deepEqual(jobs.filter(job => job.endpoint === endpoint).map(({ endpoint, ...job }) => job),
+      supervisorPushes);
+  }
+  assert.equal((await run("select * from public.claim_push()")).rows.length, 0);
+
+  await as(B);
+  const notices = (await run(
+    "select message from public.notifications where request_id in ($1,$2,$3) order by id",
+    [r, refused, cancelled],
+  )).rows.map(({ message }) => message);
+  assert.deepEqual(notices, [
+    "Análise iniciada", "Correção solicitada · Rever a quantidade", "Análise iniciada",
+    "Aprovada no SAP · aguarde a liberação da compra", "Compra liberada · PC 00682",
+    "Análise iniciada", "Recusa no SAP · Verba indisponível", "Cancelada · Compra cancelada",
+  ]);
+  assert.equal((await value(r)).status, "finalizada");
+});
+
 test("compras retroativas permanecem separadas e nunca liberadas", async () => {
   const r = crypto.randomUUID();
   const data = {
