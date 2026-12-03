@@ -204,8 +204,14 @@ test("aprovação no SAP exige PC e liberação explícita, divergência fiscal 
   await as(A);
   assert.equal((await value(r)).pc, null);
   assert.equal((await run("select * from pending_orders where request_id=$1",[r])).rows.length,0);
+  const endpoint = "https://fcm.googleapis.com/supervisor-a-teste";
+  const keys = JSON.stringify({ auth: "a".repeat(22), p256dh: "b".repeat(87) });
+  await run("insert into public.push_devices(endpoint,keys) values($1,$2)", [endpoint, keys]);
   await as(ADMIN);
   await act(r, "liberar");
+  await pg.exec("set role service_role");
+  const queued = (await run("select endpoint, message from public.claim_push() where request_id=$1", [r])).rows;
+  assert.deepEqual(queued, [{ endpoint, message: "Compra liberada · PC 002589" }]);
   await as(A);
   assert.equal((await value(r)).pc, "002589");
   await as(ADMIN);

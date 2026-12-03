@@ -24,7 +24,7 @@ import { Detail } from "./Detail";
 import { Dashboard } from "./Dashboard";
 import companyLogo from "./transjap.webp";
 import "./style.css";
-import { enablePush, disconnectPush } from "./push";
+import { enablePush, disconnectPush, pushAvailability } from "./push";
 
 function Brand() {
   return (
@@ -121,7 +121,8 @@ function Workspace({ uid }: { uid: string }) {
     [loading, wait] = useState(true),
     [online, setOnline] = useState(navigator.onLine);
   const [live, setLive] = useState(false);
-  const [pushStatus, setPushStatus] = useState("");
+  const [pushState, setPushState] = useState<"idle" | "activating" | "active">("idle");
+  const [pushError, setPushError] = useState("");
   const [unread, setUnread] = useState(0);
   const seq = useRef(0),
     user = people.find((p) => p.id === uid),
@@ -231,6 +232,18 @@ function Workspace({ uid }: { uid: string }) {
     void refresh();
     window.scrollTo(0, 0);
   }
+  async function activateNotifications() {
+    setPushError("");
+    setPushState("activating");
+    try {
+      await enablePush();
+      setPushState("active");
+    } catch (e) {
+      setPushError(message(e));
+      setPushState("idle");
+    }
+  }
+  const pushUnavailable = page === "notices" ? pushAvailability() : "";
   return (
     <>
       <header className="top">
@@ -324,8 +337,22 @@ function Workspace({ uid }: { uid: string }) {
             {page === "notices" && (
               <section className="sheet">
                 <h1>Notificações</h1>
-                <button onClick={() => enablePush().then(() => setPushStatus("Notificações ativadas neste dispositivo.")).catch(e => setPushStatus(message(e)))}>Ativar notificações</button>
-                {pushStatus && <p role="status">{pushStatus}</p>}
+                {pushUnavailable ? (
+                  <p>{pushUnavailable}</p>
+                ) : (
+                  <>
+                    <p>Ative os avisos neste aparelho para receber atualizações mesmo com o app fechado.</p>
+                    <button
+                      className="primary"
+                      disabled={pushState === "activating"}
+                      onClick={activateNotifications}
+                    >
+                      {pushState === "activating" ? "Ativando…" : "Ativar notificações"}
+                    </button>
+                    {pushState === "active" && <p role="status">Notificações ativadas neste dispositivo.</p>}
+                    {pushError && <p role="alert">{pushError}</p>}
+                  </>
+                )}
                 {!notices.length && <p>Nenhuma notificação.</p>}
                 {notices.map((n) => (
                   <button
