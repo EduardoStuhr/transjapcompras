@@ -45,6 +45,7 @@ async function fixture(page) {
       path = new URL(req.url()).pathname;
     let json = [];
     if (path.endsWith("/profiles")) json = [profile];
+    if (path.endsWith("/suppliers")) json = [{ name: "SOPESA COMERCIO DE PEÇAS" }];
     if (path.endsWith("/purchase_requests")) json = requests;
     if (path.endsWith("/fiscal_documents")) json = null;
     if (path.startsWith("/storage/v1/object/")) {
@@ -65,7 +66,8 @@ async function fixture(page) {
           created_at: new Date().toISOString(),
           origin: "regular",
           status: "recebida",
-          request_items: { description: data.description },
+          amount: data.items.reduce((total, item) => total + Number(item.quantity) * Number(item.unit_price), 0),
+          request_items: { description: data.items.map((item) => item.description).join("; "), items: data.items },
         },
       ];
       json = r;
@@ -110,7 +112,7 @@ test("rascunho com imagem e PDF sobrevive à recarga e falha de conexão, reenvi
   await openForm();
   await page.getByLabel("Fornecedor", { exact: true }).fill("Oficina teste");
   await page.getByLabel("Material ou serviço").fill("Reparo");
-  await page.getByLabel("Valor total").fill("250");
+  await page.getByLabel("Valor unitário").fill("250");
   await page.getByLabel("Equipamento, veículo").fill("Oficina");
   await page.getByLabel("Justificativa resumida").fill("Reparo preventivo");
   const pdf = {
@@ -136,7 +138,7 @@ test("rascunho com imagem e PDF sobrevive à recarga e falha de conexão, reenvi
   await page.reload();
   await openForm();
   await expect(page.getByLabel("Fornecedor", { exact: true })).toHaveValue(
-    "Oficina teste",
+    "OFICINA TESTE",
   );
   await expect(
     page.getByRole("button", { name: "proposta.pdf", exact: true }),
@@ -148,6 +150,22 @@ test("rascunho com imagem e PDF sobrevive à recarga e falha de conexão, reenvi
   await page.getByText("Enviar requisição", { exact: true }).click();
   await expect(page.getByText("REQ-000012", { exact: true })).toBeVisible();
   await expect(page.getByText(/Aguarde a liberação do pedido/)).toBeVisible();
+});
+test("seleciona fornecedor sugerido e calcula o total de duas peças", async ({ page }) => {
+  await fixture(page);
+  await page.goto("/");
+  await page.getByRole("navigation").getByText("Nova requisição").click();
+  const supplier = page.getByLabel("Fornecedor", { exact: true });
+  await supplier.fill("sop");
+  await page.getByRole("button", { name: "SOPESA COMERCIO DE PEÇAS" }).click();
+  await expect(supplier).toHaveValue("SOPESA COMERCIO DE PEÇAS");
+  await page.getByLabel("Material ou serviço").fill("Parafuso");
+  await page.getByLabel("Quantidade").fill("3");
+  await page.getByLabel("Valor unitário").fill("2.50");
+  await page.getByRole("button", { name: "Adicionar item" }).click();
+  await page.getByLabel("Material ou serviço").nth(1).fill("Arruela");
+  await page.getByLabel("Valor unitário").nth(1).fill("1.20");
+  await expect(page.getByText(/Valor total.*8,70/)).toBeVisible();
 });
 test("PWA registra o service worker e mantém somente o aplicativo no cache", async ({
   page,

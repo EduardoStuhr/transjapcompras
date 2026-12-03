@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { get, set, del } from "idb-keyval";
-import { Camera, Paperclip, Trash2 } from "lucide-react";
+import { Camera, Paperclip, Plus, Trash2 } from "lucide-react";
 import {
   db,
+  itemCents,
+  money,
   message,
   prepareFile,
   priorities,
   upload,
   type Profile,
+  type PurchaseItem,
   type RequestRow,
 } from "./data";
 
@@ -16,7 +19,11 @@ interface Draft {
   id: string;
   fields: Values;
   files: File[];
+  items?: PurchaseItem[];
 }
+const blankItem: PurchaseItem = { description: "", quantity: "1", unit_price: "" };
+const supplierKey = (name: string) =>
+  name.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toUpperCase();
 export function Files({
   files,
   onChange,
@@ -143,9 +150,28 @@ export function RequestForm({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [preparing, setPreparing] = useState(false);
+  const [suppliers, setSuppliers] = useState<string[]>([]);
+  const [supplierOpen, setSupplierOpen] = useState(false);
   const latest = useRef<Draft | null>(null),
     sending = useRef(false);
   const writes = useRef(Promise.resolve());
+  useEffect(() => {
+    let active = true;
+    async function loadSuppliers() {
+      const names: string[] = [];
+      for (let offset = 0; active; offset += 500) {
+        const { data, error } = await db.from("suppliers").select("name").order("name").range(offset, offset + 499);
+        if (!active || error) return;
+        names.push(...data.map(({ name }) => name));
+        if (data.length < 500) {
+          setSuppliers(names);
+          return;
+        }
+      }
+    }
+    void loadSuppliers();
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     let active = true;
     const fields: Values = { priority: "Normal" };
@@ -155,7 +181,7 @@ export function RequestForm({
       fields.description = edit.request_items.description;
       fields.quantity = String(edit.request_items.quantity ?? "");
     }
-    const blank = { id: edit?.id ?? crypto.randomUUID(), fields, files: [] };
+    const blank: Draft = { id: edit?.id ?? crypto.randomUUID(), fields, files: [], items: edit?.request_items.items ?? undefined };
     get<Draft>(key)
       .then((d) => {
         if (active) {
@@ -185,6 +211,25 @@ export function RequestForm({
   }
   if (!draft) return <p>Recuperando formulário…</p>;
   const d = draft;
+  const legacyQuantity = d.fields.quantity || "1";
+  const legacyPrice = (Number(d.fields.amount) / Number(legacyQuantity)).toFixed(2);
+  const legacyItem = { description: d.fields.description ?? "", quantity: legacyQuantity, unit_price: legacyPrice };
+  if (!d.fields.amount || itemCents(legacyItem) !== Math.round(Number(d.fields.amount) * 100)) {
+    legacyItem.unit_price = "";
+  }
+  const items = d.items ?? [legacyItem];
+  const total = items.reduce((sum, item) => sum + itemCents(item), 0);
+  const supplier = d.fields.supplier ?? "";
+  const prefix = supplierKey(supplier);
+  const suggestions = supplierOpen && prefix
+    ? suppliers.filter((name) => supplierKey(name).startsWith(prefix) && name !== supplier).slice(0, 8)
+    : [];
+  function setSupplier(name: string) {
+    change({ fields: { ...latest.current!.fields, supplier: name.toLocaleUpperCase("pt-BR") } });
+  }
+  function changeItem(index: number, name: keyof PurchaseItem, value: string) {
+    change({ items: items.map((item, i) => i === index ? { ...item, [name]: value } : item) });
+  }
   function field(name: string, label: string, type = "text", required = true) {
     const props = {
       name,
@@ -220,6 +265,8 @@ export function RequestForm({
     setBusy(true);
     setError("");
     try {
+      if (!supplier.trim() || items.some((item) => !item.description.trim()) || total <= 0 || total >= 1e14)
+        throw new Error("Informe o fornecedor e confira os itens e o valor total da requisição.");
       if (!navigator.onLine)
         throw new Error(
           "Sem conexão. Seu rascunho está neste dispositivo. Tente novamente quando houver sinal.",
@@ -228,7 +275,7 @@ export function RequestForm({
       const files = await upload(d.files, user.id, d.id);
       const { error } = await db.rpc("submit_request", {
         r: d.id,
-        data: { ...d.fields, retro },
+        data: { ...d.fields, supplier: supplier.trim(), items, retro },
         files,
         expected: edit?.version ?? 0,
       });
@@ -290,10 +337,63 @@ export function RequestForm({
               )}
             </>
           )}
-          {field("supplier", "Fornecedor")}
-          {field("description", "Material ou serviço")}
-          {field("quantity", "Quantidade (quando aplicável)", "number", false)}
-          {field("amount", "Valor total estimado (R$)", "number")}
+          <div className="supplier-field" onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setSupplierOpen(false);
+          }}>
+            <label>
+              Fornecedor
+              <input name="supplier" value={supplier} autoComplete="off" required
+                onFocus={() => setSupplierOpen(true)}
+                onKeyDown={(event) => { if (event.key === "Escape") setSupplierOpen(false); }}
+                onChange={(event) => { setSupplier(event.target.value); setSupplierOpen(true); }}
+              />
+            </label>
+            {suggestions.length > 0 && (
+              <ul className="supplier-options" aria-label="Sugestões de fornecedores">
+                {suggestions.map((name) => (
+                  <li key={name}><button type="button" onClick={() => {
+                    setSupplier(name);
+                    setSupplierOpen(false);
+                  }}>{name}</button></li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <section className="purchase-items" aria-labelledby="purchase-items-title">
+            <h2 id="purchase-items-title">Peças e serviços</h2>
+            {items.map((item, index) => (
+              <fieldset className="purchase-item fields" key={index}>
+                <legend>Item {index + 1}</legend>
+                <label>
+                  Material ou serviço
+                  <input value={item.description} onChange={(event) => changeItem(index, "description", event.target.value)} required />
+                </label>
+                <div className="item-pricing">
+                  <label>
+                    Quantidade
+                    <input type="number" inputMode="decimal" min="0.001" max="999999999.999" step="0.001"
+                      value={item.quantity} onChange={(event) => changeItem(index, "quantity", event.target.value)} required />
+                  </label>
+                  <label>
+                    Valor unitário (R$)
+                    <input type="number" inputMode="decimal" min="0" max="999999999.99" step="0.01"
+                      value={item.unit_price} onChange={(event) => changeItem(index, "unit_price", event.target.value)} required />
+                  </label>
+                </div>
+                <div className="item-footer">
+                  <strong>Subtotal {money(itemCents(item) / 100)}</strong>
+                  {items.length > 1 && <button type="button" aria-label={`Remover item ${index + 1}`}
+                    onClick={() => change({ items: items.filter((_, i) => i !== index) })}><Trash2 size={18} /> Remover</button>}
+                </div>
+              </fieldset>
+            ))}
+            <div className="item-footer">
+              <button type="button" disabled={items.length >= 200} onClick={() => change({ items: [...items, blankItem] })}>
+                <Plus size={18} /> Adicionar item
+              </button>
+              <strong>Valor total {money(total / 100)}</strong>
+            </div>
+          </section>
           {field(
             "cost_center",
             "Equipamento, veículo, obra ou centro de custo",

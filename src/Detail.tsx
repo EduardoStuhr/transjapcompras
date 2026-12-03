@@ -4,6 +4,7 @@ import {
   reqNo,
   statuses,
   money,
+  itemCents,
   timestamp,
   message,
   isReleased,
@@ -135,8 +136,8 @@ export function Detail({
   const metadata: [string, unknown][] = [
     ["Supervisor", owner],
     ["Recebida em", timestamp(r.created_at)],
-    ["Material ou serviço", r.request_items.description],
-    ["Quantidade", r.request_items.quantity],
+    ["Material ou serviço", !r.request_items.items && r.request_items.description],
+    ["Quantidade", !r.request_items.items && r.request_items.quantity],
     ["Valor estimado", money(r.amount)],
     ["Equipamento ou centro de custo", r.cost_center],
     ["Prioridade", r.priority],
@@ -192,6 +193,23 @@ export function Detail({
             </div>
           ))}
       </dl>
+      {r.request_items.items && (
+        <section>
+          <h2>Peças e serviços</h2>
+          <ul className="request-item-list">
+            {r.request_items.items.map((item, index) => (
+              <li key={index}>
+                <strong>{item.description}</strong>
+                <span>
+                  {Number(item.quantity).toLocaleString("pt-BR", { maximumFractionDigits: 3 })}
+                  {" × "}{money(Number(item.unit_price))}
+                </span>
+                <strong>{money(itemCents(item) / 100)}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {r.status === "correcao" && !admin && (
         <button className="primary" onClick={correct}>
           Corrigir requisição

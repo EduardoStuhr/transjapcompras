@@ -63,7 +63,20 @@ export interface RequestRow {
   exception_reason: string | null;
   sc: string | null;
   pc: string | null;
-  request_items: { description: string; quantity: number | null };
+  request_items: { description: string; quantity: number | null; items?: PurchaseItem[] | null };
+}
+export interface PurchaseItem {
+  description: string;
+  quantity: string;
+  unit_price: string;
+}
+
+// Round each line to cents, using integer thousandths for the quantity.
+export function itemCents(item: PurchaseItem) {
+  const quantity = Number(item.quantity);
+  const price = Number(item.unit_price);
+  if (!(quantity > 0 && quantity <= 999999999.999 && price >= 0 && price <= 999999999.99)) return 0;
+  return Number((BigInt(Math.round(quantity * 1000)) * BigInt(Math.round(price * 100)) + 500n) / 1000n);
 }
 export interface Attachment {
   name: string;
@@ -92,7 +105,7 @@ export interface Notice {
   created_at: string;
 }
 export const listFields =
-  "*,request_items(description,quantity),pending_orders(pc)";
+  "*,request_items(description,quantity,items),pending_orders(pc)";
 export async function loadRequests() {
   const rows: RequestRow[] = [];
   for (let offset = 0; ; offset += 500) {

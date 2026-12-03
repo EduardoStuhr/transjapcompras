@@ -112,6 +112,19 @@ test("reenvio gera uma requisição e um evento", async () => {
     1,
   );
 });
+test("grava várias peças e calcula o total pelos valores unitários", async () => {
+  await as(A);
+  const r = crypto.randomUUID();
+  const items = [
+    { description: "Parafuso", quantity: "3", unit_price: "1.25" },
+    { description: "Óleo", quantity: "2.500", unit_price: "1.01" },
+  ];
+  await submit(r, [], { ...base, supplier: "  fornecedor novo  ", items });
+  assert.equal((await value(r)).supplier, "FORNECEDOR NOVO");
+  assert.equal(Number((await value(r)).amount), 6.28);
+  assert.deepEqual((await run("select items from request_items where request_id=$1", [r])).rows[0].items, items);
+  await assert.rejects(submit(crypto.randomUUID(), [], { ...base, items: [] }), /Informe de 1 a 200/);
+});
 test("RLS isola supervisores, documentos, histórico e notificações", async () => {
   const r = await start();
   assert.equal(
