@@ -209,32 +209,36 @@ test("PWA registra o service worker e mantém somente o aplicativo no cache", as
 test("service worker recebe push com a janela aberta, em segundo plano e fechada", async ({ page, context }) => {
   await context.grantPermissions(["notifications"]);
   await page.goto("/");
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("ServiceWorker.enable");
-  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
-  let registrationId;
-  cdp.on("ServiceWorker.workerRegistrationUpdated", ({registrations}) => {
-    registrationId = registrations.find(r=>r.scopeURL===scope)?.registrationId ?? registrationId;
-  });
-  await cdp.send("ServiceWorker.disable");
-  await cdp.send("ServiceWorker.enable");
-  await expect.poll(()=>registrationId).toBeTruthy();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const worker = context.serviceWorkers()[0];
   const control = await context.newPage();
-  await control.goto("about:blank");
-  const inspector = await context.newCDPSession(control);
-  await inspector.send("ServiceWorker.enable");
-  for (const [index, state] of ["aberta","segundo plano","fechada"].entries()) {
+  for (const [index, state] of ["aberta", "segundo plano", "fechada"].entries()) {
     if (index === 0) await page.bringToFront();
     if (index === 1) await control.bringToFront();
     if (index === 2) await page.close();
-    await inspector.send("ServiceWorker.deliverPushMessage", {
-      origin:new URL(scope).origin, registrationId,
-      data:JSON.stringify({id:index+1,request:uid,message:state}),
-    });
-    const probe = index===2 ? await context.newPage() : page;
-    if(index===2) await probe.goto("/");
-    await expect.poll(()=>probe.evaluate(async () =>
-      (await (await navigator.serviceWorker.ready).getNotifications()).map(n=>n.body)
-    )).toContain(state);
+    // Headless Chromium has no OS notification center. Deliver a synthetic event
+    // inside the installed worker and observe the real showNotification call.
+    const displayed = await worker.evaluate(async (payload) => {
+      let shown, pending;
+      const registration = self.registration;
+      const show = registration.showNotification.bind(registration);
+      registration.showNotification = async (title, options) => {
+        await show(title, options);
+        shown = { title, ...options };
+      };
+      try {
+        const event = new Event("push");
+        event.data = { json: () => payload };
+        event.waitUntil = work => { pending = work; };
+        self.dispatchEvent(event);
+        await pending;
+        return shown;
+      } finally {
+        delete registration.showNotification;
+      }
+    }, {id:index+1,request:uid,message:state});
+    expect(displayed.title).toBe("Transjap Compras");
+    expect(displayed.body).toBe(state);
+    expect(displayed.data.request).toBe(uid);
   }
 });

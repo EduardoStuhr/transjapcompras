@@ -4,7 +4,8 @@ project_id = "transjapcompras"
 enable_signup = false
 
 [auth.email]
-enable_signup = false
+# Allow the email provider for existing accounts. Global sign-up is disabled above.
+enable_signup = true
 
 [functions.dispatch-push]
 verify_jwt = false
