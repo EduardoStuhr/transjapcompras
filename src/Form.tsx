@@ -152,6 +152,17 @@ export function RequestForm({
     [preparing, setPreparing] = useState(false);
   const [suppliers, setSuppliers] = useState<string[]>([]);
   const [supplierOpen, setSupplierOpen] = useState(false);
+  const supplierField = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!supplierOpen) return;
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !supplierField.current?.contains(event.target)) {
+        setSupplierOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", closeOutside, true);
+    return () => document.removeEventListener("pointerdown", closeOutside, true);
+  }, [supplierOpen]);
   const latest = useRef<Draft | null>(null),
     sending = useRef(false);
   const writes = useRef(Promise.resolve());
@@ -337,8 +348,11 @@ export function RequestForm({
               )}
             </>
           )}
-          <div className="supplier-field" onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setSupplierOpen(false);
+          <div className="supplier-field" ref={supplierField} onBlur={(event) => {
+            // A tap on Safari may blur the input without focusing the suggestion.
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+              setSupplierOpen(false);
+            }
           }}>
             <label>
               Fornecedor
@@ -354,8 +368,6 @@ export function RequestForm({
                   <li key={name}>
                     <button
                       type="button"
-                      // Mobile Safari can blur the input before the button receives its click.
-                      onPointerDown={(event) => event.preventDefault()}
                       onClick={() => {
                         setSupplier(name);
                         setSupplierOpen(false);
