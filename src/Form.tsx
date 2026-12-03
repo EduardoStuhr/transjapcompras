@@ -224,8 +224,6 @@ export function RequestForm({
         throw new Error(
           "Sem conexão. Seu rascunho está neste dispositivo. Tente novamente quando houver sinal.",
         );
-      if (!edit && !d.files.length)
-        throw new Error("Inclua a evidência do orçamento.");
       await writes.current;
       const files = await upload(d.files, user.id, d.id);
       const { error } = await db.rpc("submit_request", {
@@ -325,10 +323,12 @@ export function RequestForm({
               {field("notes", "Observações", "textarea", false)}
             </div>
           </details>
-          {edit && <p>O orçamento original será mantido no histórico.</p>}
+          {edit && <p>Os anexos existentes serão mantidos.</p>}
           <Files
             caption={
-              retro ? "Documentação da compra" : "Evidência do orçamento"
+              retro
+                ? "Documentação da compra (opcional)"
+                : "Evidência do orçamento (opcional)"
             }
             files={d.files}
             onChange={(files) => change({ files })}

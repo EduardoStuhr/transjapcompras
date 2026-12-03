@@ -1,6 +1,6 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { csv } from "../src/csv.ts";
 let pg;
@@ -66,15 +66,12 @@ before(async () => {
   alter table storage.objects enable row level security;
   grant usage on schema auth,storage to authenticated; grant select,insert on storage.objects to authenticated;
  `);
-  await pg.exec(
-    await readFile(
-      new URL(
-        "../supabase/migrations/202612030001_compras.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
+  const migrations = new URL("../supabase/migrations/", import.meta.url);
+  for (const file of (await readdir(migrations)).sort()) {
+    if (file.endsWith(".sql")) {
+      await pg.exec(await readFile(new URL(file, migrations), "utf8"));
+    }
+  }
   for (const [id, name, role] of [
     [A, "Supervisor A", "supervisor"],
     [B, "Supervisor B", "supervisor"],
@@ -85,13 +82,15 @@ before(async () => {
   }
 });
 after(async () => await pg?.close());
-test("exige orçamento, valida emergência e desfaz gravação incompleta", async () => {
+test("aceita requisição sem orçamento, valida emergência e desfaz gravação incompleta", async () => {
   await as(A);
+  const withoutProof = crypto.randomUUID();
+  await submit(withoutProof, []);
+  assert.equal((await value(withoutProof)).status, "recebida");
   const r = crypto.randomUUID();
-  await assert.rejects(submit(r, []), /orçamento/);
-  assert.equal(await value(r), undefined);
   const f = await proof(r);
   await assert.rejects(submit(r, [f], { ...base, priority: "Emergencial" }));
+  assert.equal(await value(r), undefined);
   await submit(r, [f], {
     ...base,
     priority: "Emergencial",

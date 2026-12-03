@@ -14,7 +14,7 @@ Use Node.js 24, npm e um projeto Supabase separado para desenvolvimento. O aplic
 ## Configurar Supabase
 
 1. Em Authentication, desative a criação pública de contas e o login anônimo no projeto hospedado. Use o provedor de e-mail e senha. O arquivo `supabase/config.toml` também desabilita o cadastro no ambiente local do Supabase CLI.
-2. Em uma instalação nova, aplique `supabase/migrations/202612030001_compras.sql` pelo SQL Editor ou use `supabase link --project-ref SEU_PROJETO` e `supabase db push`. A migração cria tabelas, políticas RLS, funções e o bucket privado `compras`.
+2. Em uma instalação nova, aplique as migrações em `supabase/migrations/` pela ordem dos arquivos no SQL Editor ou use `supabase link --project-ref SEU_PROJETO` e `supabase db push`. A migração cria tabelas, políticas RLS, funções e o bucket privado `compras`.
 3. Em Authentication → Users, crie as contas individuais com e-mail confirmado e senha entregue em canal privado. Crie inicialmente os dois supervisores e o administrativo. Copie o UUID de cada usuário para o SQL Editor e execute o modelo abaixo, substituindo os três parâmetros. Valores aceitos para o papel são `supervisor` e `administrativo`.
 
 ```sql
@@ -26,7 +26,7 @@ Somente operadores com acesso administrativo ao projeto configuram perfis. A inc
 
 ## Utilização
 
-- **Supervisor.** Entre na conta individual, toque em **Nova requisição**, informe os dados da compra e inclua o orçamento em PDF ou imagem. O formulário preserva o rascunho e os anexos no IndexedDB do dispositivo, por usuário. A confirmação traz o número gerado pelo banco. Em **Minhas compras**, abra o registro para corrigir devoluções ou consultar a liberação. Use dispositivos individuais para rascunhos de documentos.
+- **Supervisor.** Entre na conta individual, toque em **Nova requisição**, informe os dados da compra e, se quiser, anexe o orçamento em PDF ou imagem. O formulário preserva o rascunho e os anexos no IndexedDB do dispositivo, por usuário. A confirmação traz o número gerado pelo banco. Em **Minhas compras**, abra o registro para corrigir devoluções ou consultar a liberação. Use dispositivos individuais para rascunhos de documentos.
 - **Administrativo.** Abra a requisição, inicie a análise e registre a SC criada no SAP. Registre a decisão do gestor. Em caso de aprovação, registre o PC e use **Liberar compra**. Uma correção ou recusa exige justificativa. O compartilhamento pelo WhatsApp começa somente quando o usuário aciona o botão.
 - **Documentação.** Após a liberação, registre a nota fiscal, o boleto e o encaminhamento ao financeiro. O detalhe da requisição sinaliza divergências com o valor aprovado. Depois do registro fiscal, a requisição pode ser finalizada.
 - **Relatórios.** Os filtros definem as linhas incluídas no CSV. A aba **Sem autorização** mantém as compras fora do procedimento em relatório próprio. Elas nunca entram no fluxo de liberação.
