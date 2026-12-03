@@ -22,7 +22,22 @@ import {
 import { RequestForm } from "./Form";
 import { Detail } from "./Detail";
 import { Dashboard } from "./Dashboard";
+import companyLogo from "./transjap.webp";
 import "./style.css";
+
+function Brand() {
+  return (
+    <div className="brand">
+      <img
+        src={companyLogo}
+        alt="Transjap Terraplenagem e Construções"
+        width={731}
+        height={206}
+      />
+      <small>Compras</small>
+    </div>
+  );
+}
 
 function Login() {
   const [error, fail] = useState(""),
@@ -52,10 +67,7 @@ function Login() {
   }
   return (
     <main className="login">
-      <div className="brand">
-        <img src="/icon-192.png" alt="" />
-        TRANSJAP <small>COMPRAS</small>
-      </div>
+      <Brand />
       <form className="sheet fields" onSubmit={login}>
         <h1>Entrar</h1>
         <label>
@@ -180,10 +192,7 @@ function Workspace({ uid }: { uid: string }) {
     <>
       <header className="top">
         <div className="shell">
-          <div className="brand">
-            <img src="/icon-192.png" alt="" />
-            TRANSJAP <small>COMPRAS</small>
-          </div>
+          <Brand />
           <div className="account">
             <span>{user?.name}</span>
             <button

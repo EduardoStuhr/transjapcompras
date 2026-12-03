@@ -1,12 +1,15 @@
 :root {
   font-family: "Source Sans 3", system-ui, sans-serif;
-  color: #172f2e;
-  background: #f3f6f5;
+  color: #142744;
+  background: #f3f6fa;
   font-synthesis: none;
   line-height: 1.45;
-  --green: #154f47;
-  --line: #d3dedb;
-  --quiet: #4f6562;
+  --navy: #172f56;
+  --gold: #f0b729;
+  --gold-tint: #fff2ca;
+  --focus: #946100;
+  --line: #d5ddea;
+  --quiet: #4e5f76;
 }
 * {
   box-sizing: border-box;
@@ -27,7 +30,7 @@ button,
   min-height: 44px;
   min-width: 44px;
   background: white;
-  border: 1px solid #afc3bd;
+  border: 1px solid #aab9cf;
   border-radius: 8px;
   padding: 0.6rem 0.85rem;
   display: inline-flex;
@@ -45,23 +48,24 @@ button:disabled {
 button:hover,
 .button:hover,
 .file:hover {
-  background: #ebf3f0;
+  background: #e9eff8;
 }
 :focus-visible {
-  outline: 3px solid #ce7216;
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 .primary {
-  background: var(--green);
+  background: var(--navy);
   color: white;
-  border-color: var(--green);
+  border-color: var(--navy);
   min-height: 48px;
 }
 .primary:hover {
-  background: #103d37;
+  background: #244774;
 }
 .top {
-  background: #123d39;
+  background: var(--navy);
+  border-bottom: 4px solid var(--gold);
   color: #fff;
 }
 .shell {
@@ -79,24 +83,32 @@ button:hover,
   gap: 0.65rem;
 }
 .top .shell {
-  min-height: 70px;
+  min-height: 78px;
+  padding-block: 0.5rem;
 }
 .brand {
   justify-content: start;
-  gap: 0.38rem;
-  font-size: 1.2rem;
-  font-weight: 850;
-  letter-spacing: -0.03em;
+  min-width: 0;
 }
 .brand img {
-  width: 36px;
-  height: 36px;
+  display: block;
+  width: clamp(100px, 39vw, 168px);
+  max-width: 100%;
+  height: auto;
+  background: white;
   border-radius: 6px;
 }
 .brand small {
-  font-size: 0.7rem;
-  letter-spacing: 0.09em;
-  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.top .brand small {
+  color: var(--gold);
+}
+.top :focus-visible {
+  outline-color: var(--gold);
 }
 .account button {
   background: transparent;
@@ -201,7 +213,7 @@ textarea {
   min-width: 0;
   min-height: 46px;
   background: white;
-  border: 1px solid #9db2ac;
+  border: 1px solid #9dacc2;
   border-radius: 7px;
   padding: 0.65rem 0.75rem;
   font-size: 1rem;
@@ -264,7 +276,7 @@ details .fields {
   cursor: pointer;
 }
 .file:focus-within {
-  outline: 3px solid #ce7216;
+  outline: 3px solid var(--focus);
 }
 .file-row,
 .notice {
@@ -350,8 +362,8 @@ td small,
 }
 .tabs button[aria-pressed="true"],
 nav button[aria-current="page"] {
-  color: var(--green);
-  background: #e1eee9;
+  color: var(--navy);
+  background: var(--gold-tint);
 }
 .tabs {
   margin-bottom: 1rem;
@@ -429,7 +441,20 @@ nav button {
   padding: 16px;
 }
 .login .brand {
+  flex-direction: column;
+  gap: 0.8rem;
   margin-bottom: 1.2rem;
+  padding: clamp(16px, 4vw, 24px);
+  background: white;
+  border: 1px solid var(--line);
+  border-bottom: 4px solid var(--gold);
+  border-radius: 12px;
+}
+.login .brand img {
+  width: min(100%, 300px);
+}
+.login .brand small {
+  color: var(--navy);
 }
 .sr {
   position: absolute;
@@ -486,7 +511,7 @@ nav button {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .brand small {
+  .top .brand small {
     display: none;
   }
   .heading > .primary {
